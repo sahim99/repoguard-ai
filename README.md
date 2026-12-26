@@ -42,7 +42,7 @@ Local-only public metadata review is optional: set REPOGUARD_ALLOWED_REPOS to a 
 
 - **GitHub Pages**: publish the docs/ directory on the main branch of a public repo using Settings → Pages → Deploy from a branch. The dashboard is a static interactive evidence viewer for the generated synthetic report, not a live n8n server.
 - **Local n8n Community Edition + Python worker**: no paid software/API keys, runs when your machine is on. On a personal private VM, the same components can run behind a protected network. Always-on hosting may cost money; no free cloud quota or availability is promised.
-- n8n's runtime image can also be self-hosted following its [Docker installation documentation](https://docs.n8n.io/hosting/installation/docker/). This repo's npm route is intended for the same-machine private worker. Container networking and a verified private configuration are still future work.
+- n8n's runtime image can also be self-hosted following its [Docker installation documentation](https://docs.n8n.io/hosting/installation/docker/). This repo's npm route is intended for the same-machine private worker. A disposable loopback-only Docker configuration has been verified in [CI](https://github.com/sahim99/repoguard-ai/actions/runs/51929862903); a production hosting configuration remains future work.
 
 ## Verify
 
@@ -74,4 +74,4 @@ Future: model-assisted explanation from explicitly authorized source fragments, 
 
 No external workflow template or implementation code was copied.
 
-After locally activating the imported n8n workflow, run the supplied actual-webhook smoke with python tests/n8n_smoke.py. This runtime smoke was not yet executed in the current verification window. Optional browser verification uses CHROMIUM_PATH=/path/to/chromium python tests/browser_smoke.py (requires Python Playwright and Chromium); see the observed results.
+After locally activating the imported n8n workflow, run the supplied actual-webhook smoke with python tests/n8n_smoke.py. The actual n8n 2.23.4 import, publication and webhook smoke passed in the [Docker CI run](https://github.com/sahim99/repoguard-ai/actions/runs/51929862903), including fixture evidence and rejection of an unsupported input field. The static Pages demo is not a live n8n server. Optional browser verification uses CHROMIUM_PATH=/path/to/chromium python tests/browser_smoke.py (requires Python Playwright and Chromium); see the observed results.
