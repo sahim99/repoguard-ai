@@ -1,0 +1,188 @@
+name: n8n fixture runtime smoke
+
+# Owner-controlled main-branch changes only; manual re-runs are also available.
+# This is an ephemeral CI test, not a deployment workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/n8n-runtime.yml"
+      - "workflow/repoguard.json"
+      - "server.py"
+      - "repoguard.py"
+      - "fixtures/**"
+      - "tests/n8n_smoke.py"
+
+permissions:
+  contents: read
+
+jobs:
+  fixture-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      N8N_IMAGE: n8nio/n8n:2.23.4
+    steps:
+      - name: Checkout reviewed repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned n8n container image
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 240s docker pull "$N8N_IMAGE"
+          docker image inspect --format='Container image ID: {{.Id}}' "$N8N_IMAGE"
+      - name: Run local n8n fixture integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORKDIR="$(mktemp -d)"
+          chmod 700 "$WORKDIR"
+          VOLUME="repoguard-n8n-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          CONTAINER="repoguard-n8n-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          WORKFLOW_ID="repoguardSmoke01"
+          WORKER_PID=""
+
+          cleanup() {
+            rc=$?
+            trap - EXIT
+            set +e
+            echo "Fixture smoke exit status: $rc"
+            if [ "$rc" -ne 0 ]; then
+              echo "::group::n8n bootstrap logs"
+              [ ! -f "$WORKDIR/bootstrap.log" ] || tail -n 120 "$WORKDIR/bootstrap.log"
+              echo "::endgroup::"
+              echo "::group::n8n recent logs"
+              docker logs --tail 160 "$CONTAINER" 2>&1
+              echo "::endgroup::"
+              echo "::group::worker logs"
+              [ ! -f "$WORKDIR/worker.log" ] || tail -n 100 "$WORKDIR/worker.log"
+              echo "::endgroup::"
+            fi
+            docker rm -f "$CONTAINER" >/dev/null 2>&1
+            if [ -n "$WORKER_PID" ]; then
+              kill "$WORKER_PID" >/dev/null 2>&1
+              wait "$WORKER_PID" >/dev/null 2>&1
+            fi
+            docker volume rm "$VOLUME" >/dev/null 2>&1
+            rm -rf -- "$WORKDIR"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+
+          # Fail rather than reuse an existing listener. These are runner-local ports.
+          python3 - <<'PY'
+          import socket
+          for port in (5678, 8765):
+              with socket.socket() as s:
+                  s.bind(("127.0.0.1", port))
+          PY
+
+          docker volume create "$VOLUME" >/dev/null
+          # Give the imported draft a known ID only in the ephemeral fixture copy.
+          python3 - "$WORKDIR" "$WORKFLOW_ID" <<'PY'
+          import json, pathlib, sys
+          doc = json.loads(pathlib.Path("workflow/repoguard.json").read_text())
+          assert doc["active"] is False
+          assert all(not n.get("credentials") for n in doc["nodes"])
+          http_nodes = [n for n in doc["nodes"] if n["type"] == "n8n-nodes-base.httpRequest"]
+          assert len(http_nodes) == 1
+          assert http_nodes[0]["parameters"]["url"] == "http://127.0.0.1:8765/audit"
+          assert http_nodes[0]["parameters"]["method"] == "POST"
+          assert {n["type"] for n in doc["nodes"]} <= {
+              "n8n-nodes-base.webhook", "n8n-nodes-base.code",
+              "n8n-nodes-base.httpRequest", "n8n-nodes-base.respondToWebhook"
+          }
+          doc["id"] = sys.argv[2]
+          path = pathlib.Path(sys.argv[1]) / "workflow.json"
+          path.write_text(json.dumps(doc))
+          path.chmod(0o644)  # Container's unprivileged node user can read this file.
+          PY
+
+          # No externally supplied credentials; public review explicitly unavailable.
+          REPOGUARD_ALLOWED_REPOS="" python3 server.py >"$WORKDIR/worker.log" 2>&1 &
+          WORKER_PID=$!
+
+          # Linux host networking is used solely to reach the fixed worker on
+          # 127.0.0.1. n8n is itself bound only to loopback; no ports are published.
+          # SSRF protection stays on: only the single IPv4 loopback address
+          # required by the fixed HTTP node is allowlisted, not all private ranges.
+          COMMON=(
+            --cap-drop ALL
+            --security-opt no-new-privileges:true
+            -v "$VOLUME:/home/node/.n8n"
+            -e N8N_HOST=127.0.0.1
+            -e N8N_LISTEN_ADDRESS=127.0.0.1
+            -e N8N_PORT=5678
+            -e WEBHOOK_URL=http://127.0.0.1:5678/
+            -e N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+            -e N8N_DIAGNOSTICS_ENABLED=false
+            -e N8N_VERSION_NOTIFICATIONS_ENABLED=false
+            -e N8N_TEMPLATES_ENABLED=false
+            -e N8N_PERSONALIZATION_ENABLED=false
+            -e N8N_COMMUNITY_PACKAGES_ENABLED=false
+            -e N8N_SSRF_PROTECTION_ENABLED=true
+            -e N8N_SSRF_BLOCKED_IP_RANGES=default
+            -e N8N_SSRF_ALLOWED_IP_RANGES=127.0.0.1/32
+          )
+
+          wait_ready() {
+            local url="$1"
+            for _ in $(seq 1 60); do
+              if curl --noproxy '*' --fail --silent --connect-timeout 1 --max-time 2 "$url" >/dev/null; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo "Timed out waiting for local service: $url" >&2
+            return 1
+          }
+
+          start_n8n() {
+            docker run -d --name "$CONTAINER" --network host \
+              "${COMMON[@]}" "$N8N_IMAGE" start >/dev/null
+            wait_ready http://127.0.0.1:5678/healthz/readiness
+          }
+
+          wait_ready http://127.0.0.1:8765/health
+          start_n8n
+
+          # On a completely new disposable SQLite instance, initialize a dummy
+          # local owner via the pinned version's /rest/owner/setup endpoint.
+          # A random password is used only in-process, never printed or saved.
+          python3 - <<'PY'
+          import json, secrets, urllib.request
+          payload = {
+              "email": "fixture-ci@example.invalid",
+              "firstName": "Fixture",
+              "lastName": "CI",
+              "password": secrets.token_hex(20) + "Aa1!",
+          }
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          req = urllib.request.Request(
+              "http://127.0.0.1:5678/rest/owner/setup",
+              data=json.dumps(payload).encode(),
+              headers={"Content-Type": "application/json"}, method="POST")
+          with opener.open(req, timeout=15) as response:
+              assert 200 <= response.status < 300
+          print("Disposable n8n owner initialized")
+          PY
+
+          # CLI import/publication happen with n8n stopped, using the same private
+          # database. These transient CLI containers have no network access.
+          docker logs --tail 160 "$CONTAINER" >"$WORKDIR/bootstrap.log" 2>&1
+          docker stop --time 10 "$CONTAINER" >/dev/null
+          docker rm "$CONTAINER" >/dev/null
+          timeout 90s docker run --rm --network none "${COMMON[@]}" \
+            --mount "type=bind,source=$WORKDIR/workflow.json,target=/tmp/repoguard.json,readonly" \
+            "$N8N_IMAGE" import:workflow --input=/tmp/repoguard.json | tee "$WORKDIR/import.log"
+          grep -F "Successfully imported 1 workflow." "$WORKDIR/import.log"
+          timeout 90s docker run --rm --network none "${COMMON[@]}" \
+            "$N8N_IMAGE" publish:workflow --id="$WORKFLOW_ID" | tee "$WORKDIR/publish.log"
+
+          # The webhook smoke is authoritative: even if the CLI exits zero on
+          # a publication error, an unregistered or failed route fails this job.
+          start_n8n
+          timeout 110s python3 tests/n8n_smoke.py
