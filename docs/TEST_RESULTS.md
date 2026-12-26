@@ -8,7 +8,7 @@
 | Worker HTTP integration | Actual loopback requests returned fixture and denied out-of-scope/cross-site/rebinding requests |
 | Browser dashboard | Desktop 1440 x 1000 and mobile 390 x 844 passed: real saved artifact, stage click and replay, no horizontal viewport overflow, no JS errors or external requests |
 | Public repository review | Tested with mocked GitHub API response; no real repository scan verified |
-| n8n server runtime | Official pinned npm package 2.23.4 exists. Installation attempted, but dependency resolution did not finish during this verification window. Actual n8n import, publish and webhook execution are **not verified** |
+| n8n server runtime | **Passed** on GitHub Actions using n8n 2.23.4 in a disposable Docker container. CLI import and publish, restart, actual registered webhook and unsupported-field rejection verified. |
 | Temporal/LLM | Not implemented; extension design only |
 | GitHub remote write | No remote writes from the application. No PR creation or merge |
 
@@ -28,4 +28,8 @@ After manually importing and activating the workflow in a private local n8n serv
 
     python tests/n8n_smoke.py
 
-The last command is a supplied future smoke test, not an executed result of the current verification.
+## Actual runtime verification (26 December 2026)
+
+[GitHub Actions run 51929862903](https://github.com/sahim99/repoguard-ai/actions/runs/51929862903) passed on commit `dd3e65397dc4fa72cb384a79c03208e5f0163965`. The job imported one workflow, published it, restarted the disposable n8n instance, and executed `tests/n8n_smoke.py` through the real loopback webhook. The fixture returned HTTP 200 with `draft_ready`, three failed baseline assertions, four passing corrected assertions, six stages and a patch. An unsupported command field returned HTTP 422 with `rejected`. The smoke process exited 0.
+
+This verifies the bundled synthetic workflow in a private CI environment, not a public always-on n8n server, a live third-party repository audit, personal hands-on experience, or LLM/Temporal integration.
