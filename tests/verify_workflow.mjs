@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const doc=JSON.parse(fs.readFileSync(new URL('../workflow/repoguard.json',import.meta.url)));
+const verify=(node,input)=> JSON.parse(JSON.stringify(vm.runInNewContext('(function(){'+doc.nodes.find(n=>n.name===node).parameters.jsCode+'})()',{$input:{first:()=>({json:input})}},{timeout:1000})));
+assert.deepEqual(verify('Validate intake',{body:{mode:'fixture'}}),[{json:{mode:'fixture'}}]);
+assert.deepEqual(verify('Validate intake',{body:{mode:'public',repository:'https://github.com/a/b'}}),[{json:{mode:'public',repository:'https://github.com/a/b'}}]);
+assert.deepEqual(verify('Validate intake',{body:{mode:'fixture',command:'whoami'}}),[{json:{mode:'invalid'}}]);
+assert.deepEqual(verify('Validate intake',{body:{mode:'public',repository:123}}),[{json:{mode:'invalid'}}]);
+assert.deepEqual(verify('Verify result contract',{status:'draft_ready',mode:'fixture'}),[{json:{status:'draft_ready',mode:'fixture'}}]);
+assert.deepEqual(verify('Verify result contract',{status:'unknown'}),[{json:{status:'unavailable',reason:'Unexpected worker response'}}]);
+assert.equal(doc.nodes.find(n=>n.name==='Scoped review worker').parameters.url,'http://127.0.0.1:8765/audit');
+assert.equal(doc.active,false);
+assert.equal(Object.keys(doc.connections).length,4);
+console.log('9 workflow structure and Code-node assertions passed (VM, not n8n runtime)');

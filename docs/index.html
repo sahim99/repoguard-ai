@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="RepoGuard AI: evidence-first repository maintenance demo.">
+<title>RepoGuard AI — review before repair</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+  <div class="brand"><div class="mark">RG<span>+</span></div><div><strong>RepoGuard</strong><small>REVIEW WORKSPACE</small></div></div>
+  <div class="section-label">Workspace</div>
+  <nav><a href="#overview" class="selected"><span>◉</span> Overview</a><a href="#pipeline"><span>⊞</span> Review pipeline</a><a href="#evidence"><span>⌁</span> Test evidence</a><a href="#patch"><span>⌘</span> Proposed change</a></nav>
+  <div class="boundary"><span class="dot"></span><strong>Read-only</strong><p>Fixture verification only. No repository writes or deployed target scans.</p></div>
+</aside>
+<main id="overview">
+  <header class="topbar"><div class="eyebrow"><span>MAINTENANCE</span><b>/</b> RUN 001</div><a href="fixture-report.json" download class="link-btn">Download report ↗</a></header>
+  <section class="hero">
+    <div><div class="eyebrow accent"><span class="dot"></span> SYNTHETIC FIXTURE · VERIFIED ARTIFACT</div><h1>Review before<br>you repair<span>.</span></h1><p>Reproduce a defect, inspect the proposed patch, verify the outcome, and keep the final decision with a person.</p></div>
+    <div class="hero-action"><div class="tag">SOURCE · synthetic/billing-demo</div><button id="replay" disabled>▶ Replay recorded pipeline</button><small>The published demo reads a saved report. It does not call the n8n server.</small></div>
+  </section>
+  <section class="stats" aria-label="Fixture results">
+    <article><div class="stat-label">Baseline failing</div><strong id="baseline">—</strong><span class="danger">Reproduced defect</span></article>
+    <article><div class="stat-label">Corrected passing</div><strong id="corrected">—</strong><span class="success">Proposed version</span></article>
+    <article><div class="stat-label">Files changed on disk</div><strong>0</strong><span>Diff only</span></article>
+    <article><div class="stat-label">Decision</div><strong id="decision" class="decision">—</strong><span>Human approval needed</span></article>
+  </section>
+  <div id="error" role="alert" hidden>Report could not be loaded. Run a local static server inside docs/ or view the published dashboard.</div>
+  <section id="pipeline" class="panel">
+    <div class="panel-heading"><div><div class="eyebrow">01 · ORCHESTRATION</div><h2>Evidence pipeline</h2></div><div class="subtle" id="replay-status" aria-live="polite">Recorded run</div></div>
+    <div id="stages" class="pipeline"></div>
+    <div id="stage-detail" class="stage-detail" aria-live="polite"><span class="eyebrow">Selected stage</span><p>Loading run evidence…</p></div>
+  </section>
+  <div id="evidence" class="columns">
+    <section class="panel">
+      <div class="panel-heading"><div><div class="eyebrow">02 · FINDINGS</div><h2>Maintenance findings</h2></div><span class="tag">Bounded scope</span></div>
+      <div id="findings"></div><p class="subtle note">This is an authored fixture, not a vulnerability audit.</p>
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><div><div class="eyebrow">03 · TEST MATRIX</div><h2>Before / after</h2></div><span class="tag">Automated fixture</span></div>
+      <div class="table-wrap"><table><thead><tr><th>Scenario</th><th>Before</th><th>After</th></tr></thead><tbody id="tests"></tbody></table></div>
+      <p class="subtle note">Expected and actual values come from the generated test artifact.</p>
+    </section>
+  </div>
+  <section id="patch" class="panel">
+    <div class="panel-heading"><div><div class="eyebrow">04 · DRAFT CHANGE</div><h2>Patch proposal</h2></div><span class="tag amber">Not applied</span></div>
+    <div class="patch-title">fixtures/billing.py <span>Unified diff</span></div>
+    <pre id="diff"></pre>
+    <div class="pr"><div><span class="eyebrow">HUMAN HANDOFF</span><h3 id="pr-title">—</h3><p id="pr-body"></p></div><span class="tag amber">Review required</span></div>
+  </section>
+  <footer>RepoGuard AI · AI-assisted portfolio project · deterministic research MVP · no live repository writes.</footer>
+</main>
+</div>
+<script src="app.js" defer></script>
+</body></html>

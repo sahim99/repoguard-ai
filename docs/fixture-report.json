@@ -1,0 +1,110 @@
+{
+  "mode": "fixture",
+  "status": "draft_ready",
+  "repository": "synthetic/billing-demo",
+  "coverage": "Trusted synthetic billing fixture + Node manifest; not a security audit.",
+  "stages": [
+    {
+      "name": "Intake",
+      "status": "passed",
+      "detail": "Bundled authored fixture only."
+    },
+    {
+      "name": "Review",
+      "status": "passed",
+      "detail": "Static manifest review; exact known source verified."
+    },
+    {
+      "name": "Reproduce",
+      "status": "passed",
+      "detail": "3/4 baseline failures reproduced."
+    },
+    {
+      "name": "Propose",
+      "status": "passed",
+      "detail": "Deterministic one-line correction prepared; original unchanged."
+    },
+    {
+      "name": "Verify",
+      "status": "passed",
+      "detail": "4/4 corrected assertions passed."
+    },
+    {
+      "name": "Handoff",
+      "status": "review",
+      "detail": "Draft only. No push, merge or deploy."
+    }
+  ],
+  "findings": [
+    {
+      "rule": "fixture-discount-sign",
+      "file": "fixtures/billing.py:4",
+      "detail": "Adding the percentage increases the invoice instead of applying a discount.",
+      "severity": "bug"
+    }
+  ],
+  "tests": {
+    "baseline": [
+      {
+        "name": "subtotal=100, discount=10%",
+        "expected": 90.0,
+        "actual": 110.0,
+        "passed": false
+      },
+      {
+        "name": "subtotal=200, discount=0%",
+        "expected": 200.0,
+        "actual": 200.0,
+        "passed": true
+      },
+      {
+        "name": "subtotal=50, discount=100%",
+        "expected": 0.0,
+        "actual": 100.0,
+        "passed": false
+      },
+      {
+        "name": "subtotal=12.34, discount=5%",
+        "expected": 11.72,
+        "actual": 12.96,
+        "passed": false
+      }
+    ],
+    "corrected": [
+      {
+        "name": "subtotal=100, discount=10%",
+        "expected": 90.0,
+        "actual": 90.0,
+        "passed": true
+      },
+      {
+        "name": "subtotal=200, discount=0%",
+        "expected": 200.0,
+        "actual": 200.0,
+        "passed": true
+      },
+      {
+        "name": "subtotal=50, discount=100%",
+        "expected": 0.0,
+        "actual": 0.0,
+        "passed": true
+      },
+      {
+        "name": "subtotal=12.34, discount=5%",
+        "expected": 11.72,
+        "actual": 11.72,
+        "passed": true
+      }
+    ],
+    "scope": "exact bundled code in temporary isolated Python processes"
+  },
+  "patch": "--- a/fixtures/billing.py\n+++ b/fixtures/billing.py\n@@ -1,4 +1,4 @@\n \"\"\"Synthetic invoice math used only to demonstrate a reproducible repair.\"\"\"\n \n def discounted_total(subtotal, discount_percent):\n-    return round(subtotal * (1 + discount_percent / 100), 2)\n+    return round(subtotal * (1 - discount_percent / 100), 2)\n",
+  "draft_pr": {
+    "title": "Fix discount calculation in synthetic invoice fixture",
+    "body": "Corrects discount sign. Reproduced 3 failing assertions; 4/4 pass in the proposed version. This is an evidence report only; review the diff before applying."
+  },
+  "limitations": [
+    "No LLM, live deployment or remote code execution.",
+    "No write or PR creation. No vulnerability guarantee."
+  ]
+}
