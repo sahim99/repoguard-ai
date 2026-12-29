@@ -1,11 +1,11 @@
 name: n8n fixture runtime smoke
 
-# Owner-controlled main-branch changes only; manual re-runs are also available.
+# Owner-controlled main and reviewed gateway preview branch only; manual reruns available.
 # This is an ephemeral CI test, not a deployment workflow.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, repoguard-web-gateway]
     paths:
       - ".github/workflows/n8n-runtime.yml"
       - "workflow/repoguard.json"
@@ -13,6 +13,11 @@ on:
       - "repoguard.py"
       - "fixtures/**"
       - "tests/n8n_smoke.py"
+      - "app.py"
+      - "requirements.txt"
+      - "tests/test_gateway.py"
+      - "tests/ci_gateway_smoke.py"
+      - "docs/**"
 
 permissions:
   contents: read
@@ -28,6 +33,14 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Install pinned Python gateway dependencies and run unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt httpx==0.28.1
+          .venv/bin/python -m unittest discover -s tests -v
+          node tests/verify_workflow.mjs
       - name: Install pinned n8n container image
         shell: bash
         run: |
@@ -186,3 +199,4 @@ jobs:
           # a publication error, an unregistered or failed route fails this job.
           start_n8n
           timeout 110s python3 tests/n8n_smoke.py
+          timeout 100s .venv/bin/python tests/ci_gateway_smoke.py

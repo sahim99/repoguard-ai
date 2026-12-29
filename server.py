@@ -1,8 +1,18 @@
 """Loopback review worker. Only explicit fixed POST /audit and GET /health."""
 import argparse
 import json
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from repoguard import audit, ReviewError
+
+SLOTS=threading.BoundedSemaphore(2)
+
+def strict_object(pairs):
+    obj={}
+    for key,value in pairs:
+        if key in obj: raise ValueError("Duplicate JSON member")
+        obj[key]=value
+    return obj
 
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
@@ -17,12 +27,18 @@ class Handler(BaseHTTPRequestHandler):
         return (host in {f"127.0.0.1:{port}",f"localhost:{port}"}
                 and self.client_address[0]=="127.0.0.1"
                 and not any(self.headers.get(h) is not None for h in denied)
-                and self.headers.get("Transfer-Encoding") is None)
+                and self.headers.get("Transfer-Encoding") is None
+                and len(self.headers.get_all("Host",[]))==1
+                and len(self.headers.get_all("Content-Length",[]))<=1
+                and self.headers.get("Expect") is None)
     def reply(self, code, obj):
         data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type","application/json; charset=utf-8")
         self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Connection","close")
+        self.close_connection=True
         self.send_header("Content-Length",str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -48,8 +64,15 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<length<=4096 or self.headers.get("Content-Type","").split(";",1)[0].strip().lower()!="application/json":
                 self.reply(400,{"status":"rejected","reason":"Expected bounded JSON payload."})
                 return
-            payload=json.loads(self.rfile.read(length))
-            self.reply(200,audit(payload))
+            raw=self.rfile.read(length)
+            if len(raw)!=length: raise ValueError("Incomplete request")
+            payload=json.loads(raw,object_pairs_hook=strict_object,parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+            if not SLOTS.acquire(blocking=False):
+                self.reply(200,{"status":"unavailable","reason":"Worker busy; retry later."})
+                return
+            try: result=audit(payload)
+            finally:SLOTS.release()
+            self.reply(200,result)
         except (ValueError,UnicodeError):
             self.reply(400,{"status":"rejected","reason":"Invalid JSON."})
         except ReviewError as error:

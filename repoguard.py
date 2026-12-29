@@ -55,6 +55,17 @@ def get_json(path):
     if not path.startswith("/repos/") or "://" in path:
         raise ReviewError("Invalid API route")
     url = "https://api.github.com" + path
+    # Explicit operator opt-in for restricted environments with a managed TLS
+    # HTTP transport. Never follows redirects, uses a fixed provider origin,
+    # sends no credentials and receives a bounded public JSON response.
+    if os.getenv("REPOGUARD_GITHUB_TRANSPORT")=="managed-curl":
+        try:
+            res=subprocess.run(["curl","--proto","=https","--fail","--silent","--show-error","--max-time","12","--max-filesize",str(MAX_API),"-H","Accept: application/vnd.github+json","-H","User-Agent: repoguard-readonly-demo","-H","X-GitHub-Api-Version: 2022-11-28","--write-out","\n%{http_code}","--",url],capture_output=True,timeout=15,check=True)
+            data,code=res.stdout.rsplit(b"\n",1)
+            if code!=b"200" or len(data)>MAX_API:raise ReviewError("GitHub read unavailable; no review result inferred.")
+            return json.loads(data)
+        except (OSError,ValueError,subprocess.SubprocessError) as error:
+            raise ReviewError("GitHub read unavailable; no review result inferred.") from error
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
                                          urllib.request.HTTPSHandler(context=ssl.create_default_context()))
     request = urllib.request.Request(url, headers={"Accept":"application/vnd.github+json",
@@ -135,7 +146,7 @@ def public_audit(repo):
         raise ReviewError("Repository is not on the local operator's explicit allowlist.")
     prefix = "/repos/" + "/".join(urllib.parse.quote(x, safe="") for x in repo.split("/"))
     metadata = get_json(prefix)
-    if not isinstance(metadata,dict) or metadata.get("private") is not False or metadata.get("full_name","").lower()!=repo.lower():
+    if not isinstance(metadata,dict) or metadata.get("private") is not False or not isinstance(metadata.get("full_name"),str) or metadata["full_name"].lower()!=repo.lower():
         raise ReviewError("Repository is not verified public.")
     ref = metadata.get("default_branch")
     if not isinstance(ref,str) or not 1<=len(ref)<=250:

@@ -1,77 +1,68 @@
 # RepoGuard AI / review before repair
 
-A small **AI-assisted portfolio project** exploring safe repository-maintenance automation with n8n and an evidence-first Python worker. It is an original implementation of a practical software QA handoff, not an autonomous agent that can modify someone's repository. The current engine is deterministic; the AI/Temporal extensions are explicitly future work.
+An **AI-assisted repository maintenance portfolio project**. A real browser-to-backend workflow reproduces a known defect in a trusted synthetic billing fixture, proposes a bounded correction, reruns its assertions, and returns a draft review report. The execution engine is deterministic. LLM orchestration, remote code execution, arbitrary patch generation, and GitHub PR writes are not implemented.
 
-## What it does
+- **Public recorded demo:** https://sahim99.github.io/repoguard-ai/
+- **Executable gateway:** FastAPI, browser UI and Python worker; optional private n8n workflow. The dashboard labels recorded reports and freshly executed responses separately and does not silently substitute a fixture for a failed live request.
+- **Public repository metadata review:** owner-local explicitly allowlisted public GitHub repos only, immutable commit lookup, root metadata and bounded manifest. This is not a security audit, remote test run or patch.
 
-1. Accepts a fixture-mode request via an n8n webhook and validates the input.
-2. Runs a bounded read-only review worker on loopback.
-3. Reproduces a known defect in an authored synthetic billing function in an isolated temporary process.
-4. Prepares a unified diff that fixes the sign in a discount calculation; runs four assertions on the original and the proposed version.
-5. Returns a structured draft PR report for human review. No push, branch creation, PR, merge or deployment occurs.
+## Start the executable web app locally
 
-A restricted public repository mode uses the official GitHub API to inspect a verified public repo's default-branch commit, root listing and bounded package.json. The operator must first list exact OWNER/REPO identifiers in **REPOGUARD_ALLOWED_REPOS**. This mode never clones a repo, runs its scripts, installs its dependencies, applies fixes or probes deployed systems. Missing/unbounded dependency declarations, documentation, or test entry points are *observations*, not vulnerability findings.
+Python 3.12:
 
-## Run locally (no paid service or API key)
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn app:app --host 127.0.0.1 --port 8080 --no-proxy-headers
+```
 
-Requires Python 3.10+ and a supported Node.js version for n8n. The worker/fixture tests use Python's standard library only. n8n Community Edition is self-hostable and source-available under n8n's own fair-code license; that is separate from this project's MIT license.
+Open http://127.0.0.1:8080 and click **Run verified fixture**. The browser calls `POST /api/run`; the worker runs the exact original and corrected fixture in separate temporary Python processes. No file in the repository is changed. Output includes the three failing baseline assertions, four corrected passes, unified diff, and human review handoff.
 
-Open two terminals in the repo:
+`GET /api/health` reports gateway configuration, not completed downstream execution. The public hosted mode, including Vercel, accepts only `{"mode":"fixture"}`; it does not execute uploaded or remote code, access private repos, or create branches or PRs. The public GitHub Pages UI continues to work as a recorded offline artifact and disables fresh execution when the gateway is absent.
 
-    python server.py
+### Optional private allowlisted metadata review
 
-    npx n8n@2.23.4 start
+Run the local gateway with explicit owner opt-in and exact trusted public repo identifiers:
 
-Open http://localhost:5678, complete n8n's local first-time user setup, import workflow/repoguard.json, and start **Listen for test event** on the webhook. In a third terminal:
+```sh
+REPOGUARD_ENABLE_LOCAL_REVIEW=1 REPOGUARD_ALLOWED_REPOS=sahim99/repoguard-ai \
+python -m uvicorn app:app --host 127.0.0.1 --port 8080 --no-proxy-headers
+```
 
-    curl -X POST http://localhost:5678/webhook-test/repoguard \
-      -H 'Content-Type: application/json' \
-      -d '{"mode":"fixture"}'
+Enter the allowlisted GitHub URL. The worker fetches public metadata, the default-branch commit SHA, root entries and bounded package manifest from the fixed official GitHub API. Requests for other repos are rejected before network access; no remote code executes. Local review requires loopback, rejects forwarded and cross-site requests, and is forcibly disabled on Vercel. In restricted managed environments where direct network DNS is unavailable, explicitly set `REPOGUARD_GITHUB_TRANSPORT=managed-curl` to use the permitted system HTTPS transport. It sends no credentials, validates exact provider origin, disables redirects and bounds response bytes. Default uses direct verified TLS.
 
-To reuse continuously, activate/publish the imported workflow and use /webhook/repoguard. Keep both servers private; do not expose the webhook publicly. If Node/n8n's internal network safeguards block loopback, do not disable them globally; consult its documentation and keep the deployment private. The workflow's HTTP node is fixed to the worker URL, not user-controlled.
+### Optional private n8n orchestration
 
-To test the worker without n8n:
+The n8n Community Edition runtime is source-available under its own license. Import `workflow/repoguard.json` into n8n 2.23.4, start/publish the webhook, and run the Python worker using `python server.py`. Keep both servers private (loopback only). Then set `REPOGUARD_USE_N8N=1` on the gateway. It calls only the fixed loopback webhook and validates the response. An unavailable n8n server is an explicit failure; the gateway does not fall back to direct execution without notice.
 
-    curl -X POST http://127.0.0.1:8765/audit \
-      -H 'Content-Type: application/json' \
-      -d '{"mode":"fixture"}'
+A Linux owner-local Docker Compose setup is included. Before starting, generate a private random n8n encryption key and store in a gitignored `.env` at mode 0600:
 
-Local-only public metadata review is optional: set REPOGUARD_ALLOWED_REPOS to a comma-separated explicit authorized list before starting the worker. Then send {"mode":"public","repository":"https://github.com/OWNER/REPO"} to the workflow. API failures/rate limits return a rejection, never an inferred finding. No credentials included.
+```sh
+umask 077
+printf 'N8N_ENCRYPTION_KEY=%s\n' "$(python -c 'import secrets; print(secrets.token_hex(32))')" > .env
+docker compose up -d --build
+```
 
-## Free deployment
+Open the n8n editor on http://127.0.0.1:5678, securely set up the local owner, import/publish the workflow, then open http://127.0.0.1:8080. No production port publication, no Docker socket, no remote code execution, and n8n SSRF protection remains enabled with only the pinned loopback destination exception. The compose file uses Linux host networking; it has been syntax/configuration checked but not started on this computer (Docker unavailable). Never expose n8n editor, worker, or private metadata route directly to the public internet. Persistent n8n state is a private named volume; use `docker compose down` rather than deleting the volume if you want to preserve it.
 
-- **GitHub Pages**: publish the docs/ directory on the main branch of a public repo using Settings → Pages → Deploy from a branch. The dashboard is a static interactive evidence viewer for the generated synthetic report, not a live n8n server.
-- **Local n8n Community Edition + Python worker**: no paid software/API keys, runs when your machine is on. On a personal private VM, the same components can run behind a protected network. Always-on hosting may cost money; no free cloud quota or availability is promised.
-- n8n's runtime image can also be self-hosted following its [Docker installation documentation](https://docs.n8n.io/hosting/installation/docker/). This repo's npm route is intended for the same-machine private worker. A disposable loopback-only Docker configuration has been verified in [CI](https://github.com/sahim99/repoguard-ai/actions/runs/51929862903); a production hosting configuration remains future work.
+## Deployment
 
-## Verify
+- **GitHub Pages:** main branch `docs/` is only a saved evidence viewer.
+- **Vercel:** import the gateway revision into a preview project with FastAPI as framework (root `app.py`, pinned requirements, `vercel.json`). No custom UI build required. Verify `/api/health`, fresh fixture from the browser, denied unsupported payloads and evidence download. This stateless route is Python-only; **it does not host an always-on n8n instance**. Hobby plan quotas and eligibility apply. Never enable paid capacity without the owner's decision.
+- **Private VM or authorized container host:** Linux Docker Compose connects the actual n8n instance and Python worker. Always-on cloud hosting may cost money; no free quota or uptime promise.
+- **Supabase:** ordinary Postgres compute/database/Edge Functions do not run this Python+n8n stack. Separate Compute private alpha is conditional; no account upgrade or spending required.
 
-    python -m unittest discover -s tests -v
-    node tests/verify_workflow.mjs
-    python repoguard.py > docs/fixture-report.json
+## Verification
 
-The fixture is synthetic; the report exhibits actual automated baseline and corrected assertions. The remote mode is tested with mocked API data, not a claim of access to or vulnerability in any public repo. The Node test executes the exact exported Code-node snippets in a bounded VM and checks workflow wiring; it is not by itself an actual n8n runtime test. See docs/TEST_RESULTS.md for observed runtime status.
+```sh
+python -m unittest discover -s tests -v
+node tests/verify_workflow.mjs
+python repoguard.py
+CHROMIUM_PATH=/path/to/chromium python tests/browser_smoke.py
+CHROMIUM_PATH=/path/to/chromium python tests/live_browser_smoke.py
+```
 
-## Practice walkthrough
+Browser tests require Playwright/Chromium. The live smoke checks the owner's public RepoGuard metadata through verified TLS; it requires Internet access. The ordinary backend test suite mocks remote APIs and never runs remote code. The disposable Docker workflow CI verifies the bundled fixture via the real registered n8n webhook. See [verification evidence](docs/TEST_RESULTS.md) for what was actually observed.
 
-Run the worker and the workflow yourself. In n8n, open each execution node:
-
-- Intake validates only the supported fields and doesn't accept a command or user-supplied executable URL.
-- HTTP node calls the fixed local review worker. Explain why an allowlist and no redirects matter.
-- Inspect the fixture's failing tests, unified diff and corrected assertions. Compare fixtures/billing.py before/after to confirm it was not changed.
-- Try an invalid mode and extra key; explain why it returns a rejection.
-- Explain the distinction between simulated fixture verification, a real public metadata review, and executing arbitrary remote code. Do not claim live PR permissions or prior n8n employment experience.
-
-## References and extensions
-
-- [n8n Webhook node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/)
-- [n8n Respond to Webhook node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.respondtowebhook/)
-- [n8n npm installation](https://docs.n8n.io/hosting/installation/npm/)
-- [n8n licensing](https://docs.n8n.io/sustainable-use-license/)
-- [GitHub repository contents API](https://docs.github.com/en/rest/repos/contents)
-
-Future: model-assisted explanation from explicitly authorized source fragments, durable Temporal jobs with replay-safe activities, typed risk policy, separate authenticated approval flow, isolated CI on trusted branches. These are proposals; no such integration is claimed here.
-
-No external workflow template or implementation code was copied.
-
-After locally activating the imported n8n workflow, run the supplied actual-webhook smoke with python tests/n8n_smoke.py. The actual n8n 2.23.4 import, publication and webhook smoke passed in the [Docker CI run](https://github.com/sahim99/repoguard-ai/actions/runs/51929862903), including fixture evidence and rejection of an unsupported input field. The static Pages demo is not a live n8n server. Optional browser verification uses CHROMIUM_PATH=/path/to/chromium python tests/browser_smoke.py (requires Python Playwright and Chromium); see the observed results.
+**Non-goals:** arbitrary repository execution, penetration testing, production security guarantees, unattended code modifications, automated external PR creation, and LLM/Temporal integration. Future work may add model-assisted explanation, separately authorized isolated code sandboxes and approval-gated change workflows. The project does not imply previous n8n employment experience.

@@ -1,0 +1,50 @@
+# Linux private owner installation; no public ports. Host network is scoped to
+# the fixed loopback routes already exercised by the n8n CI smoke.
+services:
+  worker:
+    build: .
+    command: ["python","server.py"]
+    network_mode: host
+    environment:
+      REPOGUARD_ALLOWED_REPOS: "${REPOGUARD_ALLOWED_REPOS:-}"
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  n8n:
+    image: n8nio/n8n:2.23.4
+    network_mode: host
+    environment:
+      N8N_HOST: 127.0.0.1
+      N8N_LISTEN_ADDRESS: 127.0.0.1
+      N8N_PORT: "5678"
+      WEBHOOK_URL: http://127.0.0.1:5678/
+      N8N_ENCRYPTION_KEY: "${N8N_ENCRYPTION_KEY:?Set a private random key in .env first}"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_COMMUNITY_PACKAGES_ENABLED: "false"
+      N8N_SSRF_PROTECTION_ENABLED: "true"
+      N8N_SSRF_BLOCKED_IP_RANGES: default
+      N8N_SSRF_ALLOWED_IP_RANGES: 127.0.0.1/32
+    volumes:
+      - n8n_state:/home/node/.n8n
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  dashboard:
+    build: .
+    command: ["python","-m","uvicorn","app:app","--host","127.0.0.1","--port","8080","--no-proxy-headers"]
+    network_mode: host
+    environment:
+      REPOGUARD_USE_N8N: "1"
+      REPOGUARD_ENABLE_LOCAL_REVIEW: "${REPOGUARD_ENABLE_LOCAL_REVIEW:-0}"
+      REPOGUARD_ALLOWED_REPOS: "${REPOGUARD_ALLOWED_REPOS:-}"
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+volumes:
+  n8n_state:

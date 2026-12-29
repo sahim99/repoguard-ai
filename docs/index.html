@@ -12,13 +12,17 @@
   <div class="brand"><div class="mark">RG<span>+</span></div><div><strong>RepoGuard</strong><small>REVIEW WORKSPACE</small></div></div>
   <div class="section-label">Workspace</div>
   <nav><a href="#overview" class="selected"><span>◉</span> Overview</a><a href="#pipeline"><span>⊞</span> Review pipeline</a><a href="#evidence"><span>⌁</span> Test evidence</a><a href="#patch"><span>⌘</span> Proposed change</a></nav>
-  <div class="boundary"><span class="dot"></span><strong>Read-only</strong><p>Fixture verification only. No repository writes or deployed target scans.</p></div>
+  <div class="boundary"><span class="dot"></span><strong>Evidence-first</strong><p>Trusted fixture execution. Authorized metadata review is local only. No repository writes.</p></div>
 </aside>
 <main id="overview">
-  <header class="topbar"><div class="eyebrow"><span>MAINTENANCE</span><b>/</b> RUN 001</div><a href="fixture-report.json" download class="link-btn">Download report ↗</a></header>
+  <header class="topbar"><div class="eyebrow"><span>MAINTENANCE</span><b>/</b> <span id="run-mode">RECORDED RUN</span></div><a id="download" href="fixture-report.json" download class="link-btn">Download report ↗</a></header>
   <section class="hero">
-    <div><div class="eyebrow accent"><span class="dot"></span> SYNTHETIC FIXTURE · VERIFIED ARTIFACT</div><h1>Review before<br>you repair<span>.</span></h1><p>Reproduce a defect, inspect the proposed patch, verify the outcome, and keep the final decision with a person.</p></div>
-    <div class="hero-action"><div class="tag">SOURCE · synthetic/billing-demo</div><button id="replay" disabled>▶ Replay recorded pipeline</button><small>The published demo reads a saved report. It does not call the n8n server.</small></div>
+    <div><div class="eyebrow accent"><span class="dot"></span> <span id="scope-label">SYNTHETIC FIXTURE · VERIFIED ARTIFACT</span></div><h1>Review before<br>you repair<span>.</span></h1><p>Reproduce a defect, inspect the proposed patch, verify the outcome, and keep the final decision with a person.</p></div>
+    <div class="hero-action"><div class="tag" id="source">SOURCE · synthetic/billing-demo</div>
+      <button id="run-now" class="primary-run" disabled>Run verified fixture</button>
+      <button id="replay" disabled>▶ Replay evidence pipeline</button>
+      <small id="backend-state" role="status">Checking backend availability…</small>
+      <form id="review-form" hidden><label for="repository">Owner-allowlisted repository</label><input id="repository" type="url" required placeholder="https://github.com/OWNER/REPO" maxlength="180"><button id="review-now" type="submit">Review metadata</button></form></div>
   </section>
   <section class="stats" aria-label="Fixture results">
     <article><div class="stat-label">Baseline failing</div><strong id="baseline">—</strong><span class="danger">Reproduced defect</span></article>
@@ -35,7 +39,7 @@
   <div id="evidence" class="columns">
     <section class="panel">
       <div class="panel-heading"><div><div class="eyebrow">02 · FINDINGS</div><h2>Maintenance findings</h2></div><span class="tag">Bounded scope</span></div>
-      <div id="findings"></div><p class="subtle note">This is an authored fixture, not a vulnerability audit.</p>
+      <div id="findings"></div><p class="subtle note" id="finding-scope">This is an authored fixture, not a vulnerability audit.</p>
     </section>
     <section class="panel">
       <div class="panel-heading"><div><div class="eyebrow">03 · TEST MATRIX</div><h2>Before / after</h2></div><span class="tag">Automated fixture</span></div>
@@ -45,7 +49,7 @@
   </div>
   <section id="patch" class="panel">
     <div class="panel-heading"><div><div class="eyebrow">04 · DRAFT CHANGE</div><h2>Patch proposal</h2></div><span class="tag amber">Not applied</span></div>
-    <div class="patch-title">fixtures/billing.py <span>Unified diff</span></div>
+    <div class="patch-title" id="patch-title">fixtures/billing.py <span>Unified diff</span></div>
     <pre id="diff"></pre>
     <div class="pr"><div><span class="eyebrow">HUMAN HANDOFF</span><h3 id="pr-title">—</h3><p id="pr-body"></p></div><span class="tag amber">Review required</span></div>
   </section>

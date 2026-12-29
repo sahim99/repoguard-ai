@@ -53,7 +53,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const r = $input.first().json; const s=['draft_ready','needs_review','rejected','unavailable']; if (!s.includes(r.status)) return [{json:{status:'unavailable',reason:'Unexpected worker response'}}]; return [{json:r}];"
+        "jsCode": "const r = $input.first().json; const bad=()=>[{json:{status:'unavailable',reason:'Unexpected worker response'}}]; if (!r || typeof r!=='object') return bad(); if (['rejected','unavailable'].includes(r.status)) return typeof r.reason==='string' ? [{json:r}] : bad(); if (!['draft_ready','needs_review'].includes(r.status) || !['fixture','public'].includes(r.mode) || !Array.isArray(r.stages) || r.stages.length!==6 || !r.stages.every(s=>s && typeof s.name==='string' && typeof s.detail==='string') || !Array.isArray(r.findings) || !r.draft_pr || typeof r.draft_pr.title!=='string') return bad(); if (r.mode==='fixture' && (!r.tests || !Array.isArray(r.tests.baseline) || !Array.isArray(r.tests.corrected) || !r.tests.baseline.length || r.tests.baseline.length!==r.tests.corrected.length || typeof r.patch!=='string')) return bad(); if (r.mode==='public' && (r.status!=='needs_review' || r.tests!==null || r.patch!==null)) return bad(); return [{json:r}];"
       },
       "name": "Verify result contract",
       "type": "n8n-nodes-base.code",

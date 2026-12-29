@@ -29,10 +29,12 @@ try:
             assert page.locator("#tests tr").count()==4
             assert "(1 -" in page.locator("#diff").inner_text()
             assert not page.locator("#error").is_visible()
+            page.wait_for_function("document.querySelector('#backend-state').textContent.includes('Recorded demo only')")
+            assert page.locator("#run-now").is_disabled()
             page.locator(".stage").nth(2).click()
             assert "3/4" in page.locator("#stage-detail").inner_text()
             page.locator("#replay").click()
-            page.wait_for_function("document.querySelector('#replay-status').textContent === 'Recorded run complete'")
+            page.wait_for_function("document.querySelector('#replay-status').textContent === 'Replay complete'")
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             assert not failures,failures
             assert not foreign,foreign
